@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BriefRank - which creative briefs deserve a call first</title>
+<meta name="description" content="Paste incoming creative project briefs. BriefRank scores each on budget fit, timeline, clarity, brand scale and repeat potential, ranks them and suggests the next step for each.">
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#262d38; --text:#e8ecf3; --muted:#98a2b3; --acc:#4c7dff; --hi:#ff6b6b; --med:#f5a524; --low:#6ea8fe; --ok:#3ddc97; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif; line-height:1.5; }
+  .wrap { max-width:1120px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:28px; margin:0 0 6px; letter-spacing:-0.01em; }
+  .sub { color:var(--muted); margin:0 0 22px; max-width:780px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin:0 0 10px; font-weight:500; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; text-transform:uppercase; letter-spacing:.06em; }
+  label:first-of-type { margin-top:0; }
+  textarea { width:100%; min-height:210px; background:#0b0e13; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:12px; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; resize:vertical; white-space:pre; }
+  .btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; font-size:14px; cursor:pointer; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:12px; }
+  .stat { background:#0b0e13; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .stat b { display:block; font-size:19px; font-weight:600; }
+  .stat span { color:var(--muted); font-size:12px; }
+  .item { border:1px solid var(--line); border-left:3px solid var(--line); border-radius:8px; padding:9px 12px; margin-bottom:8px; font-size:14px; }
+  .item.high { border-left-color:var(--hi); } .item.medium { border-left-color:var(--med); } .item.low { border-left-color:var(--low); } .item.ok { border-left-color:var(--ok); }
+  .item .t { font-weight:600; } .item .d { color:var(--muted); font-size:13px; margin-top:2px; white-space:pre-wrap; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-bottom:12px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  pre { background:#0b0e13; border:1px solid var(--line); border-radius:8px; padding:12px; font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace; overflow:auto; margin:0 0 10px; white-space:pre-wrap; max-height:340px; }
+  .err { color:#ff8a8a; font-size:13px; margin-top:8px; min-height:18px; }
+  .note { color:var(--muted); font-size:12.5px; margin:10px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BriefRank</h1>
+  <p class="sub">An inside sales team gets more briefs than hours. BriefRank takes each brief (project type, budget, days to deadline, whether it has references and format specs, brand size, whether more work is likely) and scores it against what that kind of project realistically costs, ranks the list, and tells you the next step: book a scoping call now, ask for the missing details, or politely decline. Runs in your browser.</p>
+  <div class="grid">
+    <div class="panel">
+      <h2>Input</h2>
+      <div id="inputs"></div>
+      <div class="err" id="err"></div>
+      <div class="btns"><button id="b-run">Rank the briefs</button><button id="b-sample" class="ghost">Load sample</button><button id="b-clear" class="ghost">Clear</button><button id="b-copy" class="ghost">Copy result</button></div>
+      <p class="note">Scores are rules you control. Change the minimum budgets to match your pricing.</p>
+    </div>
+    <div class="panel"><h2>Result</h2><div id="out"></div></div>
+  </div>
+</div>
+<script>
+// CORE START
+function score(b, mins) {
+  var min = mins[b.type] || 0, pts = 0, why = [];
+  var ratio = min ? b.budget / min : 1;
+  if (ratio >= 1.5) { pts += 35; why.push('budget is well above the usual minimum'); } else if (ratio >= 1) { pts += 25; why.push('budget meets the minimum'); } else if (ratio >= 0.7) { pts += 8; why.push('budget is ' + Math.round((1 - ratio) * 100) + '% under the minimum'); } else { why.push('budget is far below the minimum'); }
+  if (b.days >= 14) { pts += 20; why.push('realistic timeline'); } else if (b.days >= 7) { pts += 10; why.push('tight timeline'); } else { pts -= 5; why.push('rush timeline'); }
+  var clarity = (b.hasReferences ? 1 : 0) + (b.hasFormats ? 1 : 0); pts += clarity * 8; if (clarity === 2) why.push('clear brief'); else if (clarity === 0) why.push('vague brief');
+  var scale = { startup: 6, smb: 10, enterprise: 15 }[b.brandSize] || 0; pts += scale;
+  if (b.repeat) { pts += 12; why.push('likely repeat work'); }
+  pts = Math.max(0, Math.min(100, pts));
+  var next = ratio < 0.7 ? 'Decline politely, or offer a smaller scope.' : clarity === 0 ? 'Ask for references and the formats needed before quoting.' : pts >= 70 ? 'Book a scoping call this week.' : pts >= 45 ? 'Send a short qualifying email, then quote.' : 'Add to the nurture list.';
+  return { id: b.id, client: b.client, type: b.type, score: pts, next: next, why: why };
+}
+function rank(briefs, mins) { return briefs.map(function (b) { return score(b, mins); }).sort(function (a, b) { return b.score - a.score; }); }
+function run(inputs) {
+  var b, m; try { b = JSON.parse(inputs[0]); m = JSON.parse(inputs[1] || '{}'); } catch (e) { return { error: 'Both inputs must be valid JSON: ' + e.message }; }
+  if (!Array.isArray(b) || !b.length) return { error: 'Briefs must be a non-empty JSON array.' };
+  var r = rank(b, m);
+  return { stats: [['briefs', r.length], ['book a call now', r.filter(function (x) { return x.score >= 70; }).length], ['top score', r[0].score]], table: { head: ['#', 'Client', 'Type', 'Score', 'Next step'], rows: r.map(function (x, i) { return [i + 1, x.client, x.type, x.score, x.next]; }) }, items: r.slice(0, 3).map(function (x) { return { sev: x.score >= 70 ? 'ok' : 'low', title: x.client + ' (' + x.score + ')', text: x.why.join(', ') + '.' }; }) };
+}
+var SAMPLE_INPUTS = [
+  JSON.stringify([
+    { id: 'B1', client: 'Urban Brew', type: 'brand video', budget: 450000, days: 30, hasReferences: true, hasFormats: true, brandSize: 'smb', repeat: true },
+    { id: 'B2', client: 'Zephyr Apps', type: 'social content', budget: 20000, days: 5, hasReferences: false, hasFormats: false, brandSize: 'startup', repeat: false },
+    { id: 'B3', client: 'Orion Bank', type: 'campaign design', budget: 900000, days: 21, hasReferences: true, hasFormats: false, brandSize: 'enterprise', repeat: true },
+    { id: 'B4', client: 'Kiran Studio', type: 'brand video', budget: 150000, days: 14, hasReferences: true, hasFormats: true, brandSize: 'startup', repeat: false }
+  ], null, 1),
+  JSON.stringify({ 'brand video': 300000, 'social content': 60000, 'campaign design': 400000 }, null, 1)
+];
+
+// CORE END
+
+var LABELS = ["Briefs (JSON)", "Minimum budgets by project type (JSON)"];
+function el(id) { return document.getElementById(id); }
+var lastText = '';
+
+function readInputs() { return LABELS.map(function (_, i) { return el('in' + i).value; }); }
+
+function render() {
+  var out = el('out'); out.innerHTML = ''; el('err').textContent = '';
+  var ins = readInputs();
+  if (!ins.some(function (s) { return s.trim(); })) { out.textContent = 'Paste input or load the sample.'; lastText = ''; return; }
+  var r;
+  try { r = run(ins); } catch (e) { el('err').textContent = 'Could not read the input: ' + e.message; return; }
+  if (r.error) { el('err').textContent = r.error; return; }
+  var parts = [];
+  if (r.stats && r.stats.length) {
+    var s = document.createElement('div'); s.className = 'stats';
+    r.stats.forEach(function (x) { var d = document.createElement('div'); d.className = 'stat'; var b = document.createElement('b'); b.textContent = x[1]; var l = document.createElement('span'); l.textContent = x[0]; d.appendChild(b); d.appendChild(l); s.appendChild(d); parts.push(x[0] + ': ' + x[1]); });
+    out.appendChild(s);
+  }
+  if (r.table) {
+    var t = document.createElement('table'), h = document.createElement('tr');
+    r.table.head.forEach(function (x) { var th = document.createElement('th'); th.textContent = x; h.appendChild(th); });
+    t.appendChild(h);
+    r.table.rows.forEach(function (row) { var tr = document.createElement('tr'); row.forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }); t.appendChild(tr); });
+    out.appendChild(t);
+  }
+  (r.items || []).forEach(function (it) {
+    var d = document.createElement('div'); d.className = 'item ' + (it.sev || ''); var a = document.createElement('div'); a.className = 't'; a.textContent = it.title; d.appendChild(a);
+    if (it.text) { var b = document.createElement('div'); b.className = 'd'; b.textContent = it.text; d.appendChild(b); }
+    out.appendChild(d); parts.push((it.title || '') + (it.text ? ': ' + it.text : ''));
+  });
+  if (r.pre) { var p = document.createElement('pre'); p.textContent = r.pre; out.appendChild(p); parts.push(r.pre); }
+  lastText = parts.join('\n');
+}
+
+(function init() {
+  var box = el('inputs');
+  LABELS.forEach(function (l, i) {
+    var lab = document.createElement('label'); lab.setAttribute('for', 'in' + i); lab.textContent = l;
+    var ta = document.createElement('textarea'); ta.id = 'in' + i; ta.spellcheck = false; ta.value = SAMPLE_INPUTS[i] || '';
+    ta.addEventListener('input', render);
+    box.appendChild(lab); box.appendChild(ta);
+  });
+  el('b-run').addEventListener('click', render);
+  el('b-sample').addEventListener('click', function () { LABELS.forEach(function (_, i) { el('in' + i).value = SAMPLE_INPUTS[i] || ''; }); render(); });
+  el('b-clear').addEventListener('click', function () { LABELS.forEach(function (_, i) { el('in' + i).value = ''; }); render(); });
+  el('b-copy').addEventListener('click', function () { if (lastText && navigator.clipboard) navigator.clipboard.writeText(lastText); });
+  render();
+})();
+</script>
+</body>
+</html>
